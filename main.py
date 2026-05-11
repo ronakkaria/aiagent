@@ -3,11 +3,13 @@ from dotenv import load_dotenv
 from google import genai
 from google.genai import types
 import argparse
+import prompts
 
 def generate_content(client, messages, verbose):
     response = client.models.generate_content(
         model='gemini-2.5-flash',
-        contents=messages
+        contents=messages,
+        config=types.GenerateContentConfig(system_instruction=prompts.system_prompt, temperature=0)
     )
 
     if response.usage_metadata is None:
