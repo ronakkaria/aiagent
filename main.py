@@ -4,12 +4,17 @@ from google import genai
 from google.genai import types
 import argparse
 import prompts
+from call_function import available_functions 
 
 def generate_content(client, messages, verbose):
     response = client.models.generate_content(
         model='gemini-2.5-flash',
         contents=messages,
-        config=types.GenerateContentConfig(system_instruction=prompts.system_prompt, temperature=0)
+        config=types.GenerateContentConfig(
+            system_instruction=prompts.system_prompt, 
+            temperature=0,
+            tools=[available_functions]
+        )
     )
 
     if response.usage_metadata is None:
@@ -20,7 +25,11 @@ def generate_content(client, messages, verbose):
         print(f"Response tokens: {response.usage_metadata.candidates_token_count}")
 
     print("Response:")
-    print(response.text)
+    if (response.function_calls and len(response.function_calls) > 0):
+        for function_call in response.function_calls:
+            print(f"Calling function: {function_call.name}({function_call.args})")
+    else:
+        print(response.text)
 
 def main():
 
