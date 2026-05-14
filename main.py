@@ -5,41 +5,53 @@ from google.genai import types
 import argparse
 import prompts
 from call_function import available_functions, call_function
+import sys
 
 def generate_content(client, messages, verbose):
-    response = client.models.generate_content(
-        model='gemini-2.5-flash',
-        contents=messages,
-        config=types.GenerateContentConfig(
-            system_instruction=prompts.system_prompt, 
-            temperature=0,
-            tools=[available_functions]
+    for attempt in range(20):
+
+        response = client.models.generate_content(
+            model='gemini-2.5-flash',
+            contents=messages,
+            config=types.GenerateContentConfig(
+                system_instruction=prompts.system_prompt, 
+                temperature=0,
+                tools=[available_functions]
+            )
         )
-    )
 
-    if response.usage_metadata is None:
-        raise RuntimeError("something went wrong when requesting the LLM response")
+        messages += response.candidates
 
-    if verbose:
-        print(f"Prompt tokens: {response.usage_metadata.prompt_token_count}")
-        print(f"Response tokens: {response.usage_metadata.candidates_token_count}")
+        if response.usage_metadata is None:
+            raise RuntimeError("something went wrong when requesting the LLM response")
 
-    print("Response:")
-    function_results = []
-    if (response.function_calls and len(response.function_calls) > 0):
-        for function_call in response.function_calls:
-            function_result = call_function(function_call)
-            if len(function_result.parts) == 0:
-                raise Exception("Function returned a non empty parts list")
-            if function_result.parts[0].function_response is None:
-                raise Exception("The function response of parts list is of None type")
-            if function_result.parts[0].function_response.response is None:
-                raise Exception("The response is None")
-            if verbose:
-                print(f"-> {function_result.parts[0].function_response.response}")
-            function_results.append(function_result.parts[0])
-    else:
-        print(response.text)
+        if verbose:
+            print(f"Prompt tokens: {response.usage_metadata.prompt_token_count}")
+            print(f"Response tokens: {response.usage_metadata.candidates_token_count}")
+
+        print("Response:")
+        function_results = []
+        if (response.function_calls and len(response.function_calls) > 0):
+            for function_call in response.function_calls:
+                function_result = call_function(function_call)
+                if len(function_result.parts) == 0:
+                    raise Exception("Function returned a non empty parts list")
+                if function_result.parts[0].function_response is None:
+                    raise Exception("The function response of parts list is of None type")
+                if function_result.parts[0].function_response.response is None:
+                    raise Exception("The response is None")
+                if verbose:
+                    print(f"-> {function_result.parts[0].function_response.response}")
+                function_results.append(function_result.parts[0])
+        else:
+            print(response.text)
+            break
+
+        messages.append(types.Content(role="user", parts=function_results))
+
+        if attempt == 20 - 1:
+            print('The agent could not arrive at an answer after 20 messages. Exiting.')
+            sys.exit(1)
 
 def main():
 
